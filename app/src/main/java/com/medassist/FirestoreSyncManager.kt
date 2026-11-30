@@ -237,7 +237,6 @@ object FirestoreSyncManager {
         }
 
         val targetCode = if (digits.length == 6) digits else rawInput
-        val prefixedCode = "MED-$targetCode"
 
         val firestore = db
         if (firestore == null) {
@@ -253,41 +252,26 @@ object FirestoreSyncManager {
                 if (snapshot1 != null && !snapshot1.isEmpty) {
                     processMatchedDocument(snapshot1.documents.first(), targetCode, caregiverUid, firestore, onResult)
                 } else {
-                    // Strategy 2: Direct query by prefixed code "MED-545659"
-                    firestore.collection("users")
-                        .whereEqualTo("linkingCode", prefixedCode)
-                        .get()
+                    // Strategy 2: Query all user documents
+                    firestore.collection("users").get()
                         .addOnSuccessListener { snapshot2 ->
                             if (snapshot2 != null && !snapshot2.isEmpty) {
-                                processMatchedDocument(snapshot2.documents.first(), targetCode, caregiverUid, firestore, onResult)
+                                val matchedDoc = snapshot2.documents.firstOrNull { doc ->
+                                    val docCode = (doc.getString("linkingCode") ?: doc.getString("shareCode") ?: "").trim().uppercase()
+                                    val docDigits = docCode.filter { it.isDigit() }
+
+                                    (digits.length == 6 && docDigits == digits) ||
+                                    docCode == targetCode ||
+                                    docCode == rawInput
+                                }
+
+                                if (matchedDoc != null) {
+                                    processMatchedDocument(matchedDoc, targetCode, caregiverUid, firestore, onResult)
+                                } else {
+                                    localFallbackCheck(code, digits, rawInput, caregiverUid, context, onResult, "No patient found with code: $code.")
+                                }
                             } else {
-                                // Strategy 3: Query all user documents
-                                firestore.collection("users").get()
-                                    .addOnSuccessListener { snapshot3 ->
-                                        if (snapshot3 != null && !snapshot3.isEmpty) {
-                                            val matchedDoc = snapshot3.documents.firstOrNull { doc ->
-                                                val docCode = (doc.getString("linkingCode") ?: doc.getString("shareCode") ?: "").trim().uppercase()
-                                                val docDigits = docCode.filter { it.isDigit() }
-
-                                                (digits.length == 6 && docDigits == digits) ||
-                                                docCode == targetCode ||
-                                                docCode == prefixedCode ||
-                                                docCode == rawInput
-                                            }
-
-                                            if (matchedDoc != null) {
-                                                processMatchedDocument(matchedDoc, targetCode, caregiverUid, firestore, onResult)
-                                            } else {
-                                                localFallbackCheck(code, digits, rawInput, caregiverUid, context, onResult, "No patient found with code: $code.")
-                                            }
-                                        } else {
-                                            localFallbackCheck(code, digits, rawInput, caregiverUid, context, onResult, "No patient found with code: $code.")
-                                        }
-                                    }
-                                    .addOnFailureListener { e ->
-                                        Log.w("FirestoreSyncManager", "Query 3 failed: ${e.localizedMessage}")
-                                        localFallbackCheck(code, digits, rawInput, caregiverUid, context, onResult, e.localizedMessage ?: "Network error")
-                                    }
+                                localFallbackCheck(code, digits, rawInput, caregiverUid, context, onResult, "No patient found with code: $code.")
                             }
                         }
                         .addOnFailureListener { e ->

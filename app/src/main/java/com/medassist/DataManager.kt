@@ -102,8 +102,9 @@ data class LinkedPatient(
     val name: String,
     val age: Int = 65,
     val gender: String = "Male",
-    val shareCode: String = "MED-347087",
-    val medicalNotes: String = "Hypertension & Diabetes"
+    val shareCode: String = "347087",
+    val medicalNotes: String = "Hypertension & Diabetes",
+    val canModifySchedule: Boolean = true
 )
 
 class DataManager(context: Context) {
@@ -144,6 +145,14 @@ class DataManager(context: Context) {
         val targetUid = caregiverUid.ifBlank { getCurrentUid() }
         val patients = getCaregiverLinkedPatients(targetUid).toMutableList()
         patients.removeAll { it.patientUid == patientUid }
+        saveCaregiverLinkedPatients(patients, targetUid)
+    }
+
+    fun updateLinkedPatientPermission(patientUid: String, canModify: Boolean, caregiverUid: String = getCurrentUid()) {
+        val targetUid = caregiverUid.ifBlank { getCurrentUid() }
+        val patients = getCaregiverLinkedPatients(targetUid).map {
+            if (it.patientUid == patientUid) it.copy(canModifySchedule = canModify) else it
+        }
         saveCaregiverLinkedPatients(patients, targetUid)
     }
 

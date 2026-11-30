@@ -20,6 +20,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.geometry.Offset
@@ -73,6 +75,9 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.LocalHospital
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.EditCalendar
+import androidx.compose.material3.Switch
 import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
@@ -430,13 +435,36 @@ fun MedAssistApp(
         val savedMedicines = remember(activeTargetUid) { dataManager.loadMedicines(activeTargetUid) }
         val medicines = remember(activeTargetUid) { mutableStateListOf(*savedMedicines.toTypedArray()) }
 
-        val activePatientDisplayName = remember(isCaregiver, caregiverPatients, selectedPatientIndex, medicines.size) {
+        val activePatientNameOnly = remember(isCaregiver, caregiverPatients, selectedPatientIndex) {
+            if (isCaregiver && caregiverPatients.isNotEmpty()) {
+                caregiverPatients[selectedPatientIndex.coerceIn(0, caregiverPatients.lastIndex)].name
+            } else ""
+        }
+
+        val activePatientSubheadText = remember(isCaregiver, caregiverPatients, selectedPatientIndex, activePatientProfile) {
+            if (isCaregiver && caregiverPatients.isNotEmpty()) {
+                val linkedP = caregiverPatients[selectedPatientIndex.coerceIn(0, caregiverPatients.lastIndex)]
+                val profileP = activePatientProfile
+
+                val ageVal = if (linkedP.age > 0) linkedP.age else profileP.age
+                val ageStr = if (ageVal > 0) "$ageVal yrs" else ""
+
+                val rawGender = linkedP.gender.ifBlank { profileP.gender }.trim()
+                val genderStr = if (rawGender.isNotBlank() && !rawGender.equals("Select...", ignoreCase = true)) rawGender else ""
+
+                val rawCond = linkedP.medicalNotes.ifBlank { profileP.medicalConditions }.trim()
+                val issueStr = if (rawCond.isNotBlank() && !rawCond.equals("None", ignoreCase = true) && !rawCond.equals("Select...", ignoreCase = true) && !rawCond.startsWith("Linked via code", ignoreCase = true)) rawCond else ""
+
+                listOf(ageStr, genderStr, issueStr).filter { it.isNotBlank() }.joinToString(" · ")
+            } else ""
+        }
+
+        val activePatientAdherenceScore = remember(isCaregiver, caregiverPatients, selectedPatientIndex, medicines.size) {
             if (isCaregiver && caregiverPatients.isNotEmpty()) {
                 val p = caregiverPatients[selectedPatientIndex.coerceIn(0, caregiverPatients.lastIndex)]
                 val pMeds = dataManager.loadMedicines(p.patientUid)
-                val adh = calculate7DayAdherence(pMeds)
-                "${p.name} ($adh% Adherence)"
-            } else ""
+                calculate7DayAdherence(pMeds)
+            } else null
         }
         var editing by remember { mutableStateOf<Medicine?>(null) }
         var autoScanMode by remember { mutableStateOf(0) }
@@ -615,7 +643,9 @@ fun MedAssistApp(
                             TopBar(
                                 userProfile = if (isCaregiver && caregiverPatients.isNotEmpty()) activePatientProfile else userProfile,
                                 isCaregiver = isCaregiver,
-                                activePatientName = activePatientDisplayName,
+                                activePatientName = activePatientNameOnly,
+                                activePatientSubhead = activePatientSubheadText,
+                                activePatientAdherence = activePatientAdherenceScore,
                                 themeMode = currentThemeMode,
                                 onThemeToggle = { cycleTheme() },
                                 onPatientSelectorClick = {
@@ -674,7 +704,9 @@ fun MedAssistApp(
                                 TopBar(
                                     userProfile = if (isCaregiver && caregiverPatients.isNotEmpty()) activePatientProfile else userProfile,
                                     isCaregiver = isCaregiver,
-                                    activePatientName = activePatientDisplayName,
+                                    activePatientName = activePatientNameOnly,
+                                    activePatientSubhead = activePatientSubheadText,
+                                    activePatientAdherence = activePatientAdherenceScore,
                                     themeMode = currentThemeMode,
                                     onThemeToggle = { cycleTheme() },
                                     onPatientSelectorClick = {
@@ -763,7 +795,9 @@ fun MedAssistApp(
                                 TopBar(
                                     userProfile = userProfile,
                                     isCaregiver = isCaregiver,
-                                    activePatientName = activePatientDisplayName,
+                                    activePatientName = activePatientNameOnly,
+                                    activePatientSubhead = activePatientSubheadText,
+                                    activePatientAdherence = activePatientAdherenceScore,
                                     themeMode = currentThemeMode,
                                     onThemeToggle = { cycleTheme() },
                                     onPatientSelectorClick = {
@@ -859,9 +893,16 @@ fun MedAssistApp(
                                 } else {
                                     Spacer(Modifier.height(8.dp))
 
+                                    val canModifySchedule = remember(isCaregiver, caregiverPatients, selectedPatientIndex) {
+                                        if (isCaregiver && caregiverPatients.isNotEmpty()) {
+                                            caregiverPatients[selectedPatientIndex.coerceIn(0, caregiverPatients.lastIndex)].canModifySchedule
+                                        } else true
+                                    }
+
                                     ScheduleSection(
                                         selectedCalendar = selectedCalendar,
                                         medicines = scheduledMedicines,
+                                        canModifySchedule = canModifySchedule,
                                         onToggleSlot = { medId, slotIdx, time24 -> toggle(medId, selectedCalendar, slotIdx, time24) }
                                     )
                                 }
@@ -937,6 +978,12 @@ fun MedAssistApp(
                             selectedPatientIndex = maxOf(0, caregiverPatients.size - 1)
                         }
                         Toast.makeText(context, "Patient unlinked successfully.", Toast.LENGTH_SHORT).show()
+                    },
+                    onTogglePermission = { patientUid, canModify ->
+                        dataManager.updateLinkedPatientPermission(patientUid, canModify, currentUid)
+                        caregiverPatients = dataManager.getCaregiverLinkedPatients(currentUid)
+                        val msg = if (canModify) "Caregiver can now mark doses" else "Dose marking disabled for caregiver"
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     },
                     onDismiss = { showPatientSelectionDialog = false }
                 )
@@ -1111,6 +1158,8 @@ private fun TopBar(
     userProfile: UserProfile,
     isCaregiver: Boolean = false,
     activePatientName: String = "",
+    activePatientSubhead: String = "",
+    activePatientAdherence: Int? = null,
     themeMode: String = "light",
     onThemeToggle: () -> Unit = {},
     onPatientSelectorClick: () -> Unit,
@@ -1122,95 +1171,188 @@ private fun TopBar(
 
     val isDark = if (themeMode == "system") isSystemDark else themeMode == "dark"
 
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column {
-            Text(greeting, style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(userProfile.firstName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                Surface(
-                    color = if (isCaregiver) cs.secondaryContainer else cs.primaryContainer,
-                    shape = MaterialTheme.shapes.extraSmall
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // Top Header Bar: Greeting/User Info on Left, Action Buttons on Right
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text(greeting, style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = if (isCaregiver) "CAREGIVER" else "PATIENT",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = userProfile.firstName,
+                        style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (isCaregiver) cs.onSecondaryContainer else cs.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        color = cs.onSurface
                     )
-                }
-            }
-            if (isCaregiver && activePatientName.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                AssistChip(
-                    onClick = onPatientSelectorClick,
-                    label = { Text("Monitoring: $activePatientName ▾", fontWeight = FontWeight.Bold) },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(16.dp))
-                    },
-                    colors = AssistChipDefaults.assistChipColors(
-                        containerColor = cs.primaryContainer.copy(alpha = 0.5f),
-                        labelColor = cs.onPrimaryContainer
-                    )
-                )
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Circular Dynamic Theme Button with Animated Icon (Light <-> Dark)
-            FilledTonalIconButton(
-                onClick = onThemeToggle,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = cs.surfaceContainerHigh,
-                    contentColor = cs.onSurface,
-                ),
-            ) {
-                AnimatedContent(
-                    targetState = isDark,
-                    transitionSpec = {
-                        (fadeIn(animationSpec = tween(220)) + scaleIn(initialScale = 0.4f)).togetherWith(
-                            fadeOut(animationSpec = tween(220)) + scaleOut(targetScale = 0.4f)
+                    Surface(
+                        color = if (isCaregiver) cs.secondaryContainer else cs.primaryContainer,
+                        shape = MaterialTheme.shapes.extraSmall
+                    ) {
+                        Text(
+                            text = if (isCaregiver) "CAREGIVER" else "PATIENT",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isCaregiver) cs.onSecondaryContainer else cs.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
-                    },
-                    label = "theme_icon_anim"
-                ) { dark ->
-                    Icon(
-                        imageVector = if (dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                        contentDescription = if (dark) "Switch to Light Theme" else "Switch to Dark Theme"
-                    )
+                    }
                 }
             }
 
-            // Emergency Contact / Patient Selector Button
-            FilledTonalIconButton(
-                onClick = onPatientSelectorClick,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = if (isCaregiver) cs.primaryContainer else cs.errorContainer,
-                    contentColor = if (isCaregiver) cs.onPrimaryContainer else cs.onErrorContainer,
-                ),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = if (isCaregiver) Icons.Outlined.Group else Icons.Outlined.LocalHospital,
-                    contentDescription = if (isCaregiver) "Select Assigned Patient" else "Call Ambulance"
-                )
+                // Circular Dynamic Theme Button with Animated Icon (Light <-> Dark)
+                FilledTonalIconButton(
+                    onClick = onThemeToggle,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = cs.surfaceContainerHigh,
+                        contentColor = cs.onSurface,
+                    ),
+                ) {
+                    AnimatedContent(
+                        targetState = isDark,
+                        transitionSpec = {
+                            (fadeIn(animationSpec = tween(220)) + scaleIn(initialScale = 0.4f)).togetherWith(
+                                fadeOut(animationSpec = tween(220)) + scaleOut(targetScale = 0.4f)
+                            )
+                        },
+                        label = "theme_icon_anim"
+                    ) { dark ->
+                        Icon(
+                            imageVector = if (dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                            contentDescription = if (dark) "Switch to Light Theme" else "Switch to Dark Theme"
+                        )
+                    }
+                }
+
+                // Emergency Contact / Patient Selector Button
+                FilledTonalIconButton(
+                    onClick = onPatientSelectorClick,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = if (isCaregiver) cs.primaryContainer else cs.errorContainer,
+                        contentColor = if (isCaregiver) cs.onPrimaryContainer else cs.onErrorContainer,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = if (isCaregiver) Icons.Outlined.Group else Icons.Outlined.LocalHospital,
+                        contentDescription = if (isCaregiver) "Select Assigned Patient" else "Call Ambulance"
+                    )
+                }
+
+                // Avatar
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(cs.primaryContainer)
+                        .clickable { onAvatarClick() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        userProfile.initials,
+                        color = cs.onPrimaryContainer,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
             }
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(cs.primaryContainer)
-                    .clickable { onAvatarClick() },
-                contentAlignment = Alignment.Center,
+        }
+
+        // Expanded Full-Width Horizontal Monitoring Card for Caregivers
+        if (isCaregiver && activePatientName.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                onClick = onPatientSelectorClick,
+                shape = RoundedCornerShape(16.dp),
+                color = cs.primaryContainer,
+                border = BorderStroke(1.dp, cs.primary),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    userProfile.initials,
-                    color = cs.onPrimaryContainer,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(cs.primary.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Person,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = cs.primary
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Monitoring: $activePatientName",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onPrimaryContainer
+                            )
+                            if (activePatientSubhead.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = activePatientSubhead,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    if (activePatientAdherence != null) {
+                        Surface(
+                            color = if (activePatientAdherence >= 80) cs.primary else cs.error,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "📈 $activePatientAdherence%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (activePatientAdherence >= 80) cs.onPrimary else cs.onError
+                                )
+                                Text(
+                                    text = "▾",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (activePatientAdherence >= 80) cs.onPrimary else cs.onError
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Switch ▾",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.primary
+                        )
+                    }
+                }
             }
         }
     }
@@ -1248,64 +1390,104 @@ private fun CaregiverPatientSelectorDialog(
     onSelectPatient: (Int) -> Unit,
     onLinkNewCode: (String, () -> Unit) -> Unit,
     onRemovePatient: (String) -> Unit,
+    onTogglePermission: (String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     var codeInput by remember { mutableStateOf("") }
     var isLinking by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = {
-            Column {
-                Text(
-                    text = "Assigned Patients",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onSurface
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Select a patient to view their medication schedule and reports, or link a new patient:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant
-                )
-            }
-        },
-        text = {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.93f)
+                .padding(vertical = 16.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = cs.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(20.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // Header Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(cs.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Group,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Assigned Patients",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurface
+                            )
+                            Text(
+                                text = "${patients.size} patients linked to your account",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = cs.onSurfaceVariant)
+                    }
+                }
+
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
                 if (patients.isEmpty()) {
                     Surface(
-                        color = cs.surfaceContainerHigh,
+                        color = cs.surfaceContainerLow,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(20.dp),
+                            modifier = Modifier.padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(
-                                Icons.Outlined.Group,
+                                imageVector = Icons.Outlined.Group,
                                 contentDescription = null,
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(48.dp),
                                 tint = cs.primary
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
                             Text(
-                                "No Patients Linked Yet",
-                                style = MaterialTheme.typography.titleSmall,
+                                text = "No Patients Linked Yet",
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = cs.onSurface
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "Enter a patient's share code below (e.g. MED-347087) to link their profile and monitor their adherence.",
+                                text = "Enter a patient's unique 6-digit share code below to link their profile and monitor their medication schedule.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -1327,39 +1509,44 @@ private fun CaregiverPatientSelectorDialog(
                             }
                         }
 
-                        OutlinedCard(
+                        Card(
                             onClick = {
                                 onSelectPatient(idx)
                                 onDismiss()
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            border = if (isSelected) BorderStroke(2.dp, cs.primary) else CardDefaults.outlinedCardBorder(),
-                            colors = CardDefaults.outlinedCardColors(
-                                containerColor = if (isSelected) cs.primaryContainer.copy(alpha = 0.25f) else cs.surface
+                            shape = RoundedCornerShape(18.dp),
+                            border = if (isSelected) BorderStroke(2.dp, cs.primary) else BorderStroke(1.dp, cs.outlineVariant),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isSelected) cs.primaryContainer else cs.surface
                             )
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            Column(modifier = Modifier.padding(16.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
+                                            .size(48.dp)
                                             .clip(CircleShape)
-                                            .background(if (isSelected) cs.primary else cs.primaryContainer),
+                                            .background(if (isSelected) cs.primary else cs.surfaceContainerHigh),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = initials,
-                                            style = MaterialTheme.typography.titleSmall,
+                                            style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) cs.onPrimary else cs.onPrimaryContainer
+                                            color = if (isSelected) cs.onPrimary else cs.onSurface
                                         )
                                     }
 
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
                                             Text(
                                                 text = p.name,
                                                 style = MaterialTheme.typography.titleMedium,
@@ -1367,32 +1554,41 @@ private fun CaregiverPatientSelectorDialog(
                                                 color = cs.onSurface
                                             )
                                             if (isSelected) {
-                                                Spacer(Modifier.width(6.dp))
                                                 Surface(
                                                     color = cs.primary,
-                                                    shape = RoundedCornerShape(4.dp)
+                                                    shape = RoundedCornerShape(6.dp)
                                                 ) {
                                                     Text(
-                                                        "ACTIVE",
+                                                        text = "MONITORING",
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.ExtraBold,
                                                         color = cs.onPrimary,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                     )
                                                 }
                                             }
                                         }
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = "${p.age} yrs · ${p.gender} · Issue: ${p.medicalNotes}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant
-                                        )
+
+                                        val ageText = if (p.age > 0) "${p.age} yrs" else ""
+                                        val genderText = if (p.gender.isNotBlank() && !p.gender.equals("Select...", ignoreCase = true)) p.gender else ""
+                                        val condText = p.medicalNotes.trim()
+                                        val issueText = if (condText.isNotBlank() && !condText.equals("None", ignoreCase = true) && !condText.equals("Select...", ignoreCase = true) && !condText.startsWith("Linked via code", ignoreCase = true)) condText else ""
+                                        val patientSubhead = listOf(ageText, genderText, issueText).filter { it.isNotBlank() }.joinToString(" · ")
+
+                                        if (patientSubhead.isNotBlank()) {
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = patientSubhead,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = cs.onSurfaceVariant
+                                            )
+                                        }
                                     }
 
                                     IconButton(
                                         onClick = { onRemovePatient(p.patientUid) },
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(32.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Close,
@@ -1403,9 +1599,9 @@ private fun CaregiverPatientSelectorDialog(
                                     }
                                 }
 
+                                Spacer(Modifier.height(12.dp))
+                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
                                 Spacer(Modifier.height(10.dp))
-                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-                                Spacer(Modifier.height(8.dp))
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1417,19 +1613,58 @@ private fun CaregiverPatientSelectorDialog(
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text(
-                                            text = "📈 $adherence% 7-Day Adherence",
+                                            text = "📈 $adherence% Adherence Score",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = if (adherence >= 80) cs.onPrimaryContainer else cs.onErrorContainer,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                         )
                                     }
 
-                                    Text(
-                                        text = "Code: ${p.shareCode}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = cs.primary
+                                    Surface(
+                                        color = cs.surfaceContainerHigh,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, cs.outlineVariant)
+                                    ) {
+                                        Text(
+                                            text = "Code: ${p.shareCode}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = cs.primary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                                Spacer(Modifier.height(8.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (p.canModifySchedule) Icons.Outlined.EditCalendar else Icons.Outlined.Lock,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = if (p.canModifySchedule) cs.primary else cs.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = if (p.canModifySchedule) "Caregiver can mark doses" else "Dose marking disabled",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (p.canModifySchedule) cs.onSurface else cs.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = p.canModifySchedule,
+                                        onCheckedChange = { onTogglePermission(p.patientUid, it) }
                                     )
                                 }
                             }
@@ -1437,54 +1672,74 @@ private fun CaregiverPatientSelectorDialog(
                     }
                 }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = cs.outlineVariant)
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
-                Text(
-                    text = "Link New Patient via Share Code",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onSurface
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // Link New Patient Section
+                Surface(
+                    color = cs.surfaceContainerLow,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedTextField(
-                        value = codeInput,
-                        onValueChange = { codeInput = it.uppercase() },
-                        placeholder = { Text("e.g. 347087") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = {
-                            if (codeInput.isNotBlank()) {
-                                isLinking = true
-                                onLinkNewCode(codeInput.trim()) {
-                                    isLinking = false
-                                    codeInput = ""
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Link New Patient via 6-Digit Code",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = codeInput,
+                                onValueChange = { codeInput = it.uppercase() },
+                                placeholder = { Text("e.g. 347087") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = {
+                                    if (codeInput.isNotBlank()) {
+                                        isLinking = true
+                                        onLinkNewCode(codeInput.trim()) {
+                                            isLinking = false
+                                            codeInput = ""
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                enabled = codeInput.isNotBlank() && !isLinking,
+                                modifier = Modifier.height(52.dp)
+                            ) {
+                                if (isLinking) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = cs.onPrimary, strokeWidth = 2.dp)
+                                } else {
+                                    Text("Link Patient", fontWeight = FontWeight.Bold)
                                 }
                             }
-                        },
-                        enabled = codeInput.isNotBlank() && !isLinking
-                    ) {
-                        if (isLinking) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = cs.onPrimary, strokeWidth = 2.dp)
-                        } else {
-                            Text("Link")
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Close", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -1738,6 +1993,7 @@ data class ScheduledDoseItem(
 private fun ScheduleSection(
     selectedCalendar: Calendar,
     medicines: List<Medicine>,
+    canModifySchedule: Boolean = true,
     onToggleSlot: (medicineId: Int, slotIndex: Int, time24: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1777,6 +2033,22 @@ private fun ScheduleSection(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(sectionTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+        if (!canModifySchedule) {
+            Surface(
+                color = cs.surfaceContainerHigh,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, cs.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(13.dp), tint = cs.onSurfaceVariant)
+                    Text("Dose Marking Disabled", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = cs.onSurfaceVariant)
+                }
+            }
+        }
     }
     Spacer(Modifier.height(14.dp))
 
@@ -1931,7 +2203,7 @@ private fun ScheduleSection(
                             TakeButton(
                                 taken = isTakenToday,
                                 skipped = isSkippedToday,
-                                enabled = isToday,
+                                enabled = isToday && canModifySchedule,
                                 isPast = isPast
                             ) { onToggleSlot(medicine.id, item.slotIndex, item.time24) }
                         }

@@ -219,8 +219,7 @@ fun ProfileScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant
                     )
-                    val rawCodeDigits = profile.linkingCode.filter { it.isDigit() }
-                    val shareCode = if (rawCodeDigits.length == 6) "MED-$rawCodeDigits" else if (profile.linkingCode.isNotBlank()) profile.linkingCode else "MED-347087"
+                    val shareCode = profile.linkingCode.ifBlank { "347087" }
                     Surface(
                         color = cs.surface,
                         shape = RoundedCornerShape(12.dp),
