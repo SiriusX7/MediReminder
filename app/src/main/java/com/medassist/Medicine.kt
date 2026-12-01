@@ -19,11 +19,12 @@ import java.util.Locale
 
 enum class MedForm(val label: String, val noun: String) {
     Pill("Tablet/Pill", "pill"),
-    Syrup("Syrup", "dose"),
+    Syrup("Syrup", "ml"),
     Drops("Drops", "drop"),
     Inhaler("Inhaler", "puff"),
     Injection("Injection", "shot"),
     Powder("Powder", "scoop"),
+    Ointment("Ointment", "apply"),
 }
 
 enum class FrequencyType(val short: String) {

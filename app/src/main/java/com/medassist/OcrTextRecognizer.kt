@@ -31,7 +31,9 @@ data class ScannedMedicineCandidate(
     val genericSalt: String = "",
     val apiSource: String = "Local DB",
     val dosesPerDay: Int = 1,
-    val doseTimes: List<String> = listOf("08:00")
+    val doseTimes: List<String> = listOf("08:00"),
+    val durationDays: Int = 0,
+    val calculatedStock: Int = 0
 )
 
 data class ParsedSchedule(
@@ -40,7 +42,9 @@ data class ParsedSchedule(
     val quantity: Int = 1,
     val instructionLabel: String = "Take as directed",
     val dosesPerDay: Int = 1,
-    val doseTimes: List<String> = listOf("08:00")
+    val doseTimes: List<String> = listOf("08:00"),
+    val durationDays: Int = 0,
+    val calculatedStock: Int = 0
 )
 
 object PrescriptionNlpProcessor {
@@ -67,8 +71,20 @@ object PrescriptionNlpProcessor {
         }
     }
 
+    fun extractDurationDays(text: String): Int {
+        val lower = text.lowercase()
+        val match = Regex("(?i)(\\bx\\s*(\\d+)\\s*days?\\b|\\bfor\\s+(\\d+)\\s*days?\\b|\\b(\\d+)\\s*days?\\b)").find(lower)
+        if (match != null) {
+            val numStr = match.groupValues.firstOrNull { it.toIntOrNull() != null && it.toInt() in 1..365 }
+            val days = numStr?.toIntOrNull()
+            if (days != null && days in 1..365) return days
+        }
+        return 0
+    }
+
     fun extractSchedule(text: String): ParsedSchedule {
         val lower = text.lowercase()
+        val days = extractDurationDays(text)
 
         return when {
             // 1-1-1 / TDS / TID / Thrice Daily / Thrice a day
@@ -80,7 +96,9 @@ object PrescriptionNlpProcessor {
                     quantity = 1,
                     instructionLabel = "Daily: 1-1-1 (Morning, Afternoon & Night)",
                     dosesPerDay = 3,
-                    doseTimes = listOf("08:00", "14:00", "20:00")
+                    doseTimes = listOf("08:00", "14:00", "20:00"),
+                    durationDays = days,
+                    calculatedStock = days * 3 * 1
                 )
             }
 
@@ -94,7 +112,9 @@ object PrescriptionNlpProcessor {
                     quantity = 1,
                     instructionLabel = "Daily: 1-0-1 (Morning & Evening)",
                     dosesPerDay = 2,
-                    doseTimes = listOf("08:00", "20:00")
+                    doseTimes = listOf("08:00", "20:00"),
+                    durationDays = days,
+                    calculatedStock = days * 2 * 1
                 )
             }
 
@@ -107,7 +127,9 @@ object PrescriptionNlpProcessor {
                     quantity = 1,
                     instructionLabel = "Daily: 0-0-1 (Bedtime)",
                     dosesPerDay = 1,
-                    doseTimes = listOf("21:00")
+                    doseTimes = listOf("21:00"),
+                    durationDays = days,
+                    calculatedStock = days * 1 * 1
                 )
             }
 
@@ -120,7 +142,9 @@ object PrescriptionNlpProcessor {
                     quantity = 1,
                     instructionLabel = "Daily: 1-0-0 (Morning)",
                     dosesPerDay = 1,
-                    doseTimes = listOf("08:00")
+                    doseTimes = listOf("08:00"),
+                    durationDays = days,
+                    calculatedStock = days * 1 * 1
                 )
             }
 
@@ -132,7 +156,9 @@ object PrescriptionNlpProcessor {
                     quantity = 1,
                     instructionLabel = "Daily: 0-1-0 (Afternoon)",
                     dosesPerDay = 1,
-                    doseTimes = listOf("14:00")
+                    doseTimes = listOf("14:00"),
+                    durationDays = days,
+                    calculatedStock = days * 1 * 1
                 )
             }
 
@@ -144,7 +170,9 @@ object PrescriptionNlpProcessor {
                     quantity = 1,
                     instructionLabel = "SOS (As needed)",
                     dosesPerDay = 1,
-                    doseTimes = listOf("08:00")
+                    doseTimes = listOf("08:00"),
+                    durationDays = days,
+                    calculatedStock = days * 1 * 1
                 )
             }
 
@@ -156,7 +184,9 @@ object PrescriptionNlpProcessor {
                     quantity = 1,
                     instructionLabel = if (lower.contains("weekly")) "Once weekly" else "Every other day",
                     dosesPerDay = 1,
-                    doseTimes = listOf("08:00")
+                    doseTimes = listOf("08:00"),
+                    durationDays = days,
+                    calculatedStock = days * 1 * 1
                 )
             }
 
@@ -167,7 +197,9 @@ object PrescriptionNlpProcessor {
                     quantity = 1,
                     instructionLabel = if (text.isNotBlank()) text else "Take as directed",
                     dosesPerDay = 1,
-                    doseTimes = listOf("08:00")
+                    doseTimes = listOf("08:00"),
+                    durationDays = days,
+                    calculatedStock = days * 1 * 1
                 )
             }
         }
@@ -495,14 +527,8 @@ object OcrTextRecognizer {
                 var apiSource: String
 
                 if (dbMatch != null) {
-                    if (dbMatch.isBrandMatch) {
-                        val brand = dbMatch.entity.brandName
-                        val str = dbMatch.matchedStrength
-                        finalName = if (str.isNotEmpty() && !brand.lowercase().contains(str.lowercase())) "$brand $str" else brand
-                    } else {
-                        finalName = sanitizedName.ifEmpty { dbMatch.entity.genericSalt }
-                    }
-                    finalForm = dbMatch.entity.defaultForm
+                    finalName = sanitizedName.ifEmpty { dbMatch.entity.brandName }
+                    finalForm = if (form != MedForm.Pill) form else dbMatch.entity.defaultForm
                     isVerified = true
                     genericSalt = dbMatch.entity.genericSalt
                     apiSource = "Local DB"

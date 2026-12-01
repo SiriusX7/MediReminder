@@ -84,6 +84,15 @@ object PrescriptionDocumentValidator {
         "qid", "hs", "od", "sos", "take 1", "dosage", "sig", "refill"
     )
 
+    private val adviceKeywords = listOf(
+        "take the medicines", "drink warm water", "avoid cold", "avoid cold foods",
+        "steam inhalation", "do steam", "take plenty of fluids", "rest and avoid",
+        "eat easy to digest", "boiled rice", "take a balanced", "include fruits",
+        "maintain regular", "keep the area clean", "clean the wound", "apply the ointment as prescribed",
+        "return if fever persists", "follow up", "physician advice", "doctor advice",
+        "take a light", "avoid oily", "eat small and frequent", "nebulization", "advice"
+    )
+
     private val invalidMedicineNames = listOf(
         "railway", "bus", "airplane", "flight", "chocolate", "booking", "boarding",
         "passenger", "station", "pnr", "apollo", "lhospitals", "hospital", "doctor",
@@ -95,7 +104,8 @@ object PrescriptionDocumentValidator {
         "textbook", "chapter", "edition", "publisher", "assignment", "examination",
         "question", "paper", "author", "isbn", "magazine", "article", "application",
         "admission", "identity", "certificate", "resume", "diary", "to-do", "todo",
-        "calculation", "equation", "math", "grocery"
+        "calculation", "equation", "math", "grocery", "take the medicines", "drink warm water",
+        "steam inhalation", "warm water"
     )
 
     fun validateAndClassify(
@@ -201,11 +211,10 @@ object PrescriptionDocumentValidator {
         return candidates.filter { candidate ->
             val cleanName = candidate.name.trim().lowercase()
 
-            val isBlacklistedName = invalidMedicineNames.any {
-                cleanName.contains(it) || cleanName == it
-            }
+            val isAdvice = adviceKeywords.any { cleanName.contains(it) }
+            val isBlacklistedName = invalidMedicineNames.any { cleanName.contains(it) || cleanName == it }
 
-            if (isBlacklistedName || cleanName.length < 2) {
+            if (isAdvice || isBlacklistedName || cleanName.length < 2) {
                 return@filter false
             }
 

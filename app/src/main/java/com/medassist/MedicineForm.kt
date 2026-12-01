@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Healing
 import androidx.compose.material.icons.outlined.Medication
 import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -57,6 +58,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -214,12 +216,17 @@ fun MedicineFormScreen(
 
     var showScanWarningDialog by remember { mutableStateOf(false) }
     var showCandidateSelectionDialog by remember { mutableStateOf(false) }
+    var showBatchEditDialog by remember { mutableStateOf(false) }
+    var batchEditingItemIndex by remember { mutableIntStateOf(-1) }
+    var batchEditingDoseIndex by remember { mutableIntStateOf(-1) }
+    var showBatchTimePicker by remember { mutableStateOf(false) }
     var scannedCandidates by remember { mutableStateOf<List<ScannedMedicineCandidate>>(emptyList()) }
     var selectedCandidateIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var tempPhotoUriStr by rememberSaveable { mutableStateOf<String?>(null) }
     val tempPhotoUri = tempPhotoUriStr?.let { Uri.parse(it) }
 
     fun selectCandidate(candidate: ScannedMedicineCandidate) {
+        val stockToUse = if (candidate.calculatedStock in 1..365 && candidate.calculatedStock != 30) candidate.calculatedStock else (candidate.dosesPerDay.coerceAtLeast(1) * candidate.quantity * candidate.durationDays)
         form = form.copy(
             name = candidate.name.ifEmpty { form.name },
             form = candidate.form,
@@ -231,12 +238,17 @@ fun MedicineFormScreen(
             quantity = candidate.quantity,
             dosesPerDay = candidate.dosesPerDay.coerceAtLeast(1),
             doseTimes = if (candidate.doseTimes.isNotEmpty()) candidate.doseTimes else listOf(candidate.suggestedTime24),
+            stock = stockToUse,
+            refillAt = if (stockToUse > 0) maxOf(2, (stockToUse * 0.2f).toInt()) else 5
         )
         dosesPerDay = candidate.dosesPerDay.coerceAtLeast(1)
         doseTimesState = if (candidate.doseTimes.isNotEmpty()) candidate.doseTimes else listOf(candidate.suggestedTime24)
         selectedForm = candidate.form
         mealInstructionChoice = candidate.mealInstruction
         quantityStr = candidate.quantity.toString()
+        stockStr = if (stockToUse > 0) stockToUse.toString() else ""
+        stockStr = stockToUse.toString()
+        refillAtStr = maxOf(2, (stockToUse * 0.2f).toInt()).toString()
         nameError = false
         showCandidateSelectionDialog = false
     }
@@ -249,6 +261,7 @@ fun MedicineFormScreen(
             selectCandidate(selectedCandidates.first())
         } else {
             val medicineList = selectedCandidates.mapIndexed { index, candidate ->
+                val stockToUse = if (candidate.calculatedStock in 1..365) candidate.calculatedStock else (candidate.dosesPerDay.coerceAtLeast(1) * candidate.quantity * candidate.durationDays.coerceAtLeast(1))
                 draft.copy(
                     id = nextId + index,
                     name = candidate.name,
@@ -261,8 +274,8 @@ fun MedicineFormScreen(
                     quantity = candidate.quantity,
                     dosesPerDay = candidate.dosesPerDay.coerceAtLeast(1),
                     doseTimes = if (candidate.doseTimes.isNotEmpty()) candidate.doseTimes else listOf(candidate.suggestedTime24),
-                    stock = 30,
-                    refillAt = 5,
+                    stock = stockToUse,
+                    refillAt = maxOf(2, (stockToUse * 0.2f).toInt()),
                 )
             }
             showCandidateSelectionDialog = false
@@ -1112,18 +1125,38 @@ fun MedicineFormScreen(
             onDismissRequest = { showCandidateSelectionDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
             title = {
-                Column {
-                    Text(
-                        "Select Medicines (${selectedCandidateIndices.size}/${scannedCandidates.size})",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Check medicines to add simultaneously, or tap ✏️ to edit:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Select Medicines (${selectedCandidateIndices.size}/${scannedCandidates.size})",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Check medicines to add, or tap Edit All:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    // Common Pencil Button for Editing All Scanned Medicines at Once
+                    FilledTonalButton(
+                        onClick = { showBatchEditDialog = true },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.Edit,
+                            contentDescription = "Edit All Medicines",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Edit All", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
                 }
             },
             text = {
@@ -1224,15 +1257,6 @@ fun MedicineFormScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    IconButton(
-                                        onClick = { selectCandidate(candidate) }
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.Edit,
-                                            contentDescription = "Edit medicine details",
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -1265,6 +1289,312 @@ fun MedicineFormScreen(
             }
         )
     }
+
+    if (showBatchEditDialog) {
+        var editableCandidates by remember(scannedCandidates) {
+            mutableStateOf(scannedCandidates.map { it.copy() })
+        }
+
+        AlertDialog(
+            onDismissRequest = { showBatchEditDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.Edit,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        "Edit All Scanned Medicines",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            text = {
+                Box(modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        editableCandidates.forEachIndexed { idx, candidate ->
+                            OutlinedCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        "Medicine #${idx + 1}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+
+                                    // 1. Basic Details
+                                    OutlinedTextField(
+                                        value = candidate.name,
+                                        onValueChange = { newName ->
+                                            editableCandidates = editableCandidates.toMutableList().apply {
+                                                this[idx] = this[idx].copy(name = newName)
+                                            }
+                                        },
+                                        label = { Text("Medicine Name *") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = candidate.strength,
+                                            onValueChange = { newStr ->
+                                                editableCandidates = editableCandidates.toMutableList().apply {
+                                                    this[idx] = this[idx].copy(strength = newStr)
+                                                }
+                                            },
+                                            label = { Text("Strength") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        OutlinedTextField(
+                                            value = candidate.instructions,
+                                            onValueChange = { newInst ->
+                                                val parsed = PrescriptionNlpProcessor.extractSchedule(newInst)
+                                                editableCandidates = editableCandidates.toMutableList().apply {
+                                                    this[idx] = this[idx].copy(
+                                                        instructions = newInst,
+                                                        dosesPerDay = parsed.dosesPerDay,
+                                                        doseTimes = parsed.doseTimes,
+                                                        suggestedTime24 = parsed.time24
+                                                    )
+                                                }
+                                            },
+                                            label = { Text("Dosage Notes") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1.2f)
+                                        )
+                                    }
+
+                                    // Form Factor Chips
+                                    Text("Form Factor", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        listOf(MedForm.Pill, MedForm.Syrup, MedForm.Drops, MedForm.Inhaler, MedForm.Injection, MedForm.Powder, MedForm.Ointment).forEach { f ->
+                                            val isSel = candidate.form == f
+                                            FilterChip(
+                                                selected = isSel,
+                                                onClick = {
+                                                    editableCandidates = editableCandidates.toMutableList().apply {
+                                                        this[idx] = this[idx].copy(form = f)
+                                                    }
+                                                },
+                                                label = { Text(f.label, style = MaterialTheme.typography.labelSmall) }
+                                            )
+                                        }
+                                    }
+
+                                    // Meal Timing Chips
+                                    Text("Meal Timing", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("Before food", "After food", "With food").forEach { mOpt ->
+                                            val isSel = candidate.mealInstruction.equals(mOpt, ignoreCase = true)
+                                            FilterChip(
+                                                selected = isSel,
+                                                onClick = {
+                                                    editableCandidates = editableCandidates.toMutableList().apply {
+                                                        this[idx] = this[idx].copy(mealInstruction = if (isSel) "" else mOpt)
+                                                    }
+                                                },
+                                                label = { Text(mOpt, style = MaterialTheme.typography.labelSmall) }
+                                            )
+                                        }
+                                    }
+
+                                    // Doses Per Day Chips
+                                    Text("Doses Per Day", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        listOf(
+                                            1 to "1x Daily (Once)",
+                                            2 to "2x Daily (Twice)",
+                                            3 to "3x Daily (Thrice)",
+                                            4 to "4x Daily (4 Times)"
+                                        ).forEach { (count, label) ->
+                                            val isSel = candidate.dosesPerDay == count
+                                            FilterChip(
+                                                selected = isSel,
+                                                onClick = {
+                                                    val defaultTimes = when (count) {
+                                                        1 -> listOf("08:00")
+                                                        2 -> listOf("08:00", "20:00")
+                                                        3 -> listOf("08:00", "14:00", "20:00")
+                                                        else -> listOf("08:00", "12:00", "16:00", "20:00")
+                                                    }
+                                                    editableCandidates = editableCandidates.toMutableList().apply {
+                                                        this[idx] = this[idx].copy(
+                                                            dosesPerDay = count,
+                                                            doseTimes = defaultTimes,
+                                                            suggestedTime24 = defaultTimes.first(),
+                                                            calculatedStock = count * candidate.quantity * candidate.durationDays
+                                                        )
+                                                    }
+                                                },
+                                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                            )
+                                        }
+                                    }
+
+                                    // Dose Timings Row
+                                    Text("Dose Timings (Tap to edit time)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        candidate.doseTimes.forEachIndexed { slotIdx, time24 ->
+                                            Surface(
+                                                onClick = {
+                                                    batchEditingItemIndex = idx
+                                                    batchEditingDoseIndex = slotIdx
+                                                    showBatchTimePicker = true
+                                                },
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = formatTime12(time24),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    )
+                                                    Icon(
+                                                        Icons.Outlined.Edit,
+                                                        contentDescription = "Edit time",
+                                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Inventory & Refill Alerts
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = candidate.quantity.toString(),
+                                            onValueChange = { newQ ->
+                                                val qInt = newQ.toIntOrNull() ?: 1
+                                                editableCandidates = editableCandidates.toMutableList().apply {
+                                                    this[idx] = this[idx].copy(quantity = qInt)
+                                                }
+                                            },
+                                            label = { Text("Qty/Dose") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        val stockDisplayVal = if (candidate.calculatedStock in 1..365 && candidate.calculatedStock != 30) candidate.calculatedStock.toString() else ""
+                                        OutlinedTextField(
+                                            value = stockDisplayVal,
+                                            onValueChange = { newS ->
+                                                val sInt = newS.toIntOrNull() ?: 0
+                                                editableCandidates = editableCandidates.toMutableList().apply {
+                                                    this[idx] = this[idx].copy(calculatedStock = sInt)
+                                                }
+                                            },
+                                            label = { Text("Pills Left *") },
+                                            placeholder = { Text("Enter count...") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scannedCandidates = editableCandidates
+                        showBatchEditDialog = false
+                    }
+                ) {
+                    Text("Apply All Edits")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchEditDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showBatchTimePicker && batchEditingItemIndex in scannedCandidates.indices) {
+        val currentItem = scannedCandidates.getOrNull(batchEditingItemIndex)
+        val currentTimeStr = currentItem?.doseTimes?.getOrElse(batchEditingDoseIndex) { "08:00" } ?: "08:00"
+        val timeParts = currentTimeStr.split(":")
+        val batchTimePickerState = rememberTimePickerState(
+            initialHour = timeParts.getOrNull(0)?.toIntOrNull() ?: 8,
+            initialMinute = timeParts.getOrNull(1)?.toIntOrNull() ?: 0,
+            is24Hour = false,
+        )
+
+        AlertDialog(
+            onDismissRequest = { showBatchTimePicker = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            confirmButton = {
+                TextButton(onClick = {
+                    val selectedTime24 = "%02d:%02d".format(batchTimePickerState.hour, batchTimePickerState.minute)
+                    scannedCandidates = scannedCandidates.toMutableList().apply {
+                        if (batchEditingItemIndex in indices) {
+                            val target = this[batchEditingItemIndex]
+                            val updatedTimes = target.doseTimes.toMutableList()
+                            if (batchEditingDoseIndex in updatedTimes.indices) {
+                                updatedTimes[batchEditingDoseIndex] = selectedTime24
+                            }
+                            this[batchEditingItemIndex] = target.copy(
+                                doseTimes = updatedTimes,
+                                suggestedTime24 = updatedTimes.firstOrNull() ?: selectedTime24
+                            )
+                        }
+                    }
+                    showBatchTimePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showBatchTimePicker = false }) { Text("Cancel") } },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TimePicker(state = batchTimePickerState)
+                }
+            },
+        )
+    }
 }
 
 private fun getMedFormIcon(form: MedForm): ImageVector = when (form) {
@@ -1274,6 +1604,7 @@ private fun getMedFormIcon(form: MedForm): ImageVector = when (form) {
     MedForm.Inhaler -> Icons.Outlined.Air
     MedForm.Injection -> Icons.Outlined.Vaccines
     MedForm.Powder -> Icons.Outlined.Science
+    MedForm.Ointment -> Icons.Outlined.Healing
 }
 
 @Composable

@@ -194,6 +194,9 @@ object GeminiVisionApiClient {
                                             PrescriptionNlpProcessor.extractMealInstruction("$name $instructions")
                                         }
                                         val parsedSchedule = PrescriptionNlpProcessor.extractSchedule(instructions)
+                                        val rawDuration = item.optInt("durationDays", PrescriptionNlpProcessor.extractDurationDays(instructions))
+                                        val durationDays = if (rawDuration in 1..365) rawDuration else PrescriptionNlpProcessor.extractDurationDays(instructions)
+                                        val calculatedStock = parsedSchedule.dosesPerDay * durationDays
 
                                         if (name.isNotBlank()) {
                                             resultList.add(
@@ -210,7 +213,9 @@ object GeminiVisionApiClient {
                                                     genericSalt = "",
                                                     apiSource = "Gemini AI ($modelName)",
                                                     dosesPerDay = parsedSchedule.dosesPerDay,
-                                                    doseTimes = parsedSchedule.doseTimes
+                                                    doseTimes = parsedSchedule.doseTimes,
+                                                    durationDays = durationDays,
+                                                    calculatedStock = calculatedStock
                                                 )
                                             )
                                         }

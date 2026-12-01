@@ -102,34 +102,15 @@ object MedicineDatabase {
             var score = 0f
             var itemBrandMatched = false
 
-            // Exact or substring match for brand
-            if (lowerText.contains(brandLower) || (brandLower.length >= 4 && lowerText.contains(brandLower.take(4)))) {
-                score += 0.8f
+            // Exact full word boundary match for brand name
+            if (lowerText.contains(Regex("(?i)\\b${Regex.escape(brandLower)}\\b"))) {
+                score += 0.9f
                 itemBrandMatched = true
-            } else {
-                val textTokens = lowerText.split(" ", "-", "/")
-                val brandTokens = brandLower.split(" ", "-", "/")
-                val commonBrandTokens = brandTokens.count { bToken ->
-                    bToken.length >= 3 && textTokens.any { tToken -> tToken.contains(bToken) || bToken.contains(tToken) }
-                }
-                if (commonBrandTokens > 0) {
-                    score += 0.5f * (commonBrandTokens.toFloat() / brandTokens.size.toFloat())
-                    itemBrandMatched = true
-                }
             }
 
             // Substring or token match for generic salt
-            if (lowerText.contains(saltLower)) {
-                score += 0.5f
-            } else {
-                val saltTokens = saltLower.split(" ", "-", "+", "/")
-                val textTokens = lowerText.split(" ", "-", "+", "/")
-                val commonSaltTokens = saltTokens.count { sToken ->
-                    sToken.length >= 4 && textTokens.any { tToken -> tToken.contains(sToken) || sToken.contains(tToken) }
-                }
-                if (commonSaltTokens > 0) {
-                    score += 0.3f * (commonSaltTokens.toFloat() / saltTokens.size.toFloat())
-                }
+            if (lowerText.contains(Regex("(?i)\\b${Regex.escape(saltLower)}\\b"))) {
+                score += 0.8f
             }
 
             if (score > highestScore) {
