@@ -30,6 +30,8 @@ data class ScannedMedicineCandidate(
     val isDatabaseVerified: Boolean = false,
     val genericSalt: String = "",
     val apiSource: String = "Local DB",
+    val dosesPerDay: Int = 1,
+    val doseTimes: List<String> = listOf("08:00")
 )
 
 data class ParsedSchedule(
@@ -37,6 +39,8 @@ data class ParsedSchedule(
     val time24: String = "08:00",
     val quantity: Int = 1,
     val instructionLabel: String = "Take as directed",
+    val dosesPerDay: Int = 1,
+    val doseTimes: List<String> = listOf("08:00")
 )
 
 object PrescriptionNlpProcessor {
@@ -67,47 +71,56 @@ object PrescriptionNlpProcessor {
         val lower = text.lowercase()
 
         return when {
-            // 1-0-1 / BD / Twice Daily
-            lower.contains("1-0-1") || lower.contains("bd") || lower.contains("bid") ||
-            lower.contains("twice a day") || lower.contains("twice daily") -> {
+            // 1-1-1 / TDS / TID / Thrice Daily / Thrice a day
+            lower.contains("1-1-1") || lower.contains("tds") || lower.contains("tid") ||
+            lower.contains("thrice a day") || lower.contains("thrice daily") || lower.contains("3 times") || lower.contains("three times") -> {
                 ParsedSchedule(
                     frequency = Frequency(type = FrequencyType.Everyday),
                     time24 = "08:00",
                     quantity = 1,
-                    instructionLabel = "Daily: 1-0-1 (Morning & Evening)"
+                    instructionLabel = "Daily: 1-1-1 (Morning, Afternoon & Night)",
+                    dosesPerDay = 3,
+                    doseTimes = listOf("08:00", "14:00", "20:00")
                 )
             }
 
-            // 0-0-1 / HS / Bedtime / Night
+            // 1-0-1 / BD / BID / Twice Daily / Twice a day / Morning & Night / Morning & Evening
+            lower.contains("1-0-1") || lower.contains("bd") || lower.contains("bid") ||
+            lower.contains("twice a day") || lower.contains("twice daily") || lower.contains("2 times") ||
+            lower.contains("morning & night") || lower.contains("morning, 1 night") || lower.contains("morning & evening") -> {
+                ParsedSchedule(
+                    frequency = Frequency(type = FrequencyType.Everyday),
+                    time24 = "08:00",
+                    quantity = 1,
+                    instructionLabel = "Daily: 1-0-1 (Morning & Evening)",
+                    dosesPerDay = 2,
+                    doseTimes = listOf("08:00", "20:00")
+                )
+            }
+
+            // 0-0-1 / HS / Bedtime / Night / At Night
             lower.contains("0-0-1") || lower.contains("hs") || lower.contains("bedtime") ||
-            lower.contains("at night") || lower.contains("once at night") || lower.contains("night") -> {
+            lower.contains("at night") || lower.contains("once at night") || lower.contains("night") || lower.contains("od (night)") -> {
                 ParsedSchedule(
                     frequency = Frequency(type = FrequencyType.Everyday),
                     time24 = "21:00",
                     quantity = 1,
-                    instructionLabel = "Daily: 0-0-1 (Bedtime)"
+                    instructionLabel = "Daily: 0-0-1 (Bedtime)",
+                    dosesPerDay = 1,
+                    doseTimes = listOf("21:00")
                 )
             }
 
-            // 1-1-1 / TDS / Thrice Daily
-            lower.contains("1-1-1") || lower.contains("tds") || lower.contains("tid") ||
-            lower.contains("thrice a day") || lower.contains("thrice daily") -> {
-                ParsedSchedule(
-                    frequency = Frequency(type = FrequencyType.Everyday),
-                    time24 = "08:00",
-                    quantity = 1,
-                    instructionLabel = "Daily: 1-1-1 (Morning, Afternoon & Evening)"
-                )
-            }
-
-            // 1-0-0 / OD / Morning / Once daily
+            // 1-0-0 / OD / Morning / Once daily / Once a day / Before breakfast
             lower.contains("1-0-0") || lower.contains("od") || lower.contains("once a day") ||
-            lower.contains("once daily") || lower.contains("morning") -> {
+            lower.contains("once daily") || lower.contains("morning") || lower.contains("before breakfast") -> {
                 ParsedSchedule(
                     frequency = Frequency(type = FrequencyType.Everyday),
                     time24 = "08:00",
                     quantity = 1,
-                    instructionLabel = "Daily: 1-0-0 (Morning)"
+                    instructionLabel = "Daily: 1-0-0 (Morning)",
+                    dosesPerDay = 1,
+                    doseTimes = listOf("08:00")
                 )
             }
 
@@ -117,17 +130,33 @@ object PrescriptionNlpProcessor {
                     frequency = Frequency(type = FrequencyType.Everyday),
                     time24 = "14:00",
                     quantity = 1,
-                    instructionLabel = "Daily: 0-1-0 (Afternoon)"
+                    instructionLabel = "Daily: 0-1-0 (Afternoon)",
+                    dosesPerDay = 1,
+                    doseTimes = listOf("14:00")
                 )
             }
 
-            // Every other day / Alt
-            lower.contains("every other day") || lower.contains("alternate day") || lower.contains("qod") -> {
+            // SOS / As needed / If required
+            lower.contains("sos") || lower.contains("as needed") || lower.contains("if required") || lower.contains("if fever") -> {
+                ParsedSchedule(
+                    frequency = Frequency(type = FrequencyType.Everyday),
+                    time24 = "08:00",
+                    quantity = 1,
+                    instructionLabel = "SOS (As needed)",
+                    dosesPerDay = 1,
+                    doseTimes = listOf("08:00")
+                )
+            }
+
+            // Every other day / Alt / QOD / Once weekly
+            lower.contains("every other day") || lower.contains("alternate day") || lower.contains("qod") || lower.contains("once weekly") -> {
                 ParsedSchedule(
                     frequency = Frequency(type = FrequencyType.EveryOther),
                     time24 = "08:00",
                     quantity = 1,
-                    instructionLabel = "Every other day"
+                    instructionLabel = if (lower.contains("weekly")) "Once weekly" else "Every other day",
+                    dosesPerDay = 1,
+                    doseTimes = listOf("08:00")
                 )
             }
 
@@ -136,7 +165,9 @@ object PrescriptionNlpProcessor {
                     frequency = Frequency(type = FrequencyType.Everyday),
                     time24 = "08:00",
                     quantity = 1,
-                    instructionLabel = if (text.isNotBlank()) text else "Take as directed"
+                    instructionLabel = if (text.isNotBlank()) text else "Take as directed",
+                    dosesPerDay = 1,
+                    doseTimes = listOf("08:00")
                 )
             }
         }

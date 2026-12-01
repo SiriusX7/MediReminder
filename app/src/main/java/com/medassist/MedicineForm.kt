@@ -229,7 +229,11 @@ fun MedicineFormScreen(
             time24 = candidate.suggestedTime24,
             reason = candidate.instructions.ifEmpty { form.reason },
             quantity = candidate.quantity,
+            dosesPerDay = candidate.dosesPerDay.coerceAtLeast(1),
+            doseTimes = if (candidate.doseTimes.isNotEmpty()) candidate.doseTimes else listOf(candidate.suggestedTime24),
         )
+        dosesPerDay = candidate.dosesPerDay.coerceAtLeast(1)
+        doseTimesState = if (candidate.doseTimes.isNotEmpty()) candidate.doseTimes else listOf(candidate.suggestedTime24)
         selectedForm = candidate.form
         mealInstructionChoice = candidate.mealInstruction
         quantityStr = candidate.quantity.toString()
@@ -255,6 +259,8 @@ fun MedicineFormScreen(
                     time24 = candidate.suggestedTime24,
                     reason = candidate.instructions,
                     quantity = candidate.quantity,
+                    dosesPerDay = candidate.dosesPerDay.coerceAtLeast(1),
+                    doseTimes = if (candidate.doseTimes.isNotEmpty()) candidate.doseTimes else listOf(candidate.suggestedTime24),
                     stock = 30,
                     refillAt = 5,
                 )

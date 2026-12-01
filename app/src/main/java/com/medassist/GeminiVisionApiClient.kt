@@ -208,7 +208,9 @@ object GeminiVisionApiClient {
                                                     quantity = parsedSchedule.quantity,
                                                     isDatabaseVerified = true,
                                                     genericSalt = "",
-                                                    apiSource = "Gemini AI ($modelName)"
+                                                    apiSource = "Gemini AI ($modelName)",
+                                                    dosesPerDay = parsedSchedule.dosesPerDay,
+                                                    doseTimes = parsedSchedule.doseTimes
                                                 )
                                             )
                                         }
