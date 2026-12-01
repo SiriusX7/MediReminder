@@ -10,13 +10,13 @@ enum class PatientLinkStatus {
     NOT_FOUND,
     ROLE_MISMATCH,
     ALREADY_LINKED,
-    NETWORK_ERROR
+    NETWORK_ERROR,
 }
 
 data class PatientLinkResponse(
     val status: PatientLinkStatus,
     val patient: LinkedPatient? = null,
-    val message: String = ""
+    val message: String = "",
 )
 
 object FirestoreSyncManager {
@@ -361,10 +361,10 @@ object FirestoreSyncManager {
     ) {
         if (context != null) {
             val savedAccounts = AuthManager.getSavedAccounts(context)
-            for (acc in savedAccounts) {
-                if (acc.uid != caregiverUid) {
+            for ((accUid, _, accDisplayName) in savedAccounts) {
+                if (accUid != caregiverUid) {
                     val dm = DataManager(context)
-                    val p = dm.loadUserProfile(acc.uid)
+                    val p = dm.loadUserProfile(accUid)
                     val pCode = p.linkingCode.filter { it.isDigit() }
                     if ((digits.length == 6 && pCode == digits) || p.linkingCode.equals(rawInput, ignoreCase = true)) {
                         if (p.role == UserRole.CAREGIVER) {
@@ -372,8 +372,8 @@ object FirestoreSyncManager {
                             return
                         }
                         val linkedPatient = LinkedPatient(
-                            patientUid = acc.uid,
-                            name = p.name.ifEmpty { acc.displayName },
+                            patientUid = accUid,
+                            name = p.name.ifEmpty { accDisplayName },
                             age = p.age,
                             gender = p.gender,
                             shareCode = p.linkingCode.ifEmpty { digits },

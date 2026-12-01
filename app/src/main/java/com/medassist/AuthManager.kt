@@ -2,6 +2,7 @@ package com.medassist
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.google.firebase.auth.FirebaseAuth
@@ -13,14 +14,15 @@ data class AccountInfo(
     val uid: String,
     val email: String,
     val displayName: String,
-    val photoUrl: String = ""
+    val photoUrl: String = "",
 )
 
+@Suppress("unused")
 object AuthManager {
     private val auth: FirebaseAuth?
         get() = try {
             FirebaseAuth.getInstance()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     private val gson = Gson()
@@ -37,7 +39,7 @@ object AuthManager {
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Fallback to standard SharedPreferences if encryption fails on specific devices
             context.getSharedPreferences("medassist_secure_accounts", Context.MODE_PRIVATE)
         }
@@ -64,8 +66,10 @@ object AuthManager {
         accounts.removeAll { it.uid == uid }
         accounts.add(0, info)
 
-        prefs.edit().putString("saved_accounts_list", gson.toJson(accounts)).apply()
-        prefs.edit().putString("active_uid", uid).apply()
+        prefs.edit {
+            putString("saved_accounts_list", gson.toJson(accounts))
+            putString("active_uid", uid)
+        }
     }
 
     fun getActiveUid(context: Context): String? {
@@ -75,21 +79,21 @@ object AuthManager {
 
     fun setActiveUid(context: Context, uid: String) {
         val prefs = getPrefs(context)
-        prefs.edit().putString("active_uid", uid).apply()
+        prefs.edit { putString("active_uid", uid) }
     }
 
     fun removeAccount(context: Context, uid: String) {
         val prefs = getPrefs(context)
         val accounts = getSavedAccounts(context).toMutableList()
         accounts.removeAll { it.uid == uid }
-        prefs.edit().putString("saved_accounts_list", gson.toJson(accounts)).apply()
+        prefs.edit { putString("saved_accounts_list", gson.toJson(accounts)) }
 
         if (auth?.currentUser?.uid == uid) {
             auth?.signOut()
             if (accounts.isNotEmpty()) {
-                prefs.edit().putString("active_uid", accounts.first().uid).apply()
+                prefs.edit { putString("active_uid", accounts.first().uid) }
             } else {
-                prefs.edit().remove("active_uid").apply()
+                prefs.edit { remove("active_uid") }
             }
         }
     }

@@ -4,16 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.edit
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
-import com.medassist.ui.theme.PillBlue
-import com.medassist.ui.theme.PillBluePale
-import com.medassist.ui.theme.PillOrange
-import com.medassist.ui.theme.PillOrangePale
-import com.medassist.ui.theme.PillPurple
-import com.medassist.ui.theme.PillPurplePale
-import com.medassist.ui.theme.PillTeal
-import com.medassist.ui.theme.PillTealPale
 
 data class MedicineDto(
     val id: Int = 0,
@@ -93,7 +86,7 @@ fun MedicineDto.toDomain(): Medicine {
         takenDates = datesSet,
         skippedDates = skippedDates.toMutableSet(),
         dosesPerDay = dosesPerDay.coerceAtLeast(1),
-        doseTimes = if (doseTimes.isNotEmpty()) doseTimes else listOf(time24),
+        doseTimes = doseTimes.ifEmpty { listOf(time24) },
     )
 }
 
@@ -104,7 +97,7 @@ data class LinkedPatient(
     val gender: String = "Male",
     val shareCode: String = "347087",
     val medicalNotes: String = "Hypertension & Diabetes",
-    val canModifySchedule: Boolean = true
+    val canModifySchedule: Boolean = true,
 )
 
 class DataManager(context: Context) {
@@ -121,7 +114,7 @@ class DataManager(context: Context) {
         return try {
             val type = object : TypeToken<List<LinkedPatient>>() {}.type
             gson.fromJson(json, type) ?: emptyList()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
@@ -129,7 +122,7 @@ class DataManager(context: Context) {
     fun saveCaregiverLinkedPatients(list: List<LinkedPatient>, caregiverUid: String = getCurrentUid()) {
         val targetUid = caregiverUid.ifBlank { getCurrentUid() }
         val json = gson.toJson(list)
-        prefs.edit().putString("caregiver_patients_$targetUid", json).apply()
+        prefs.edit { putString("caregiver_patients_$targetUid", json) }
     }
 
     fun addLinkedPatient(patient: LinkedPatient, caregiverUid: String = getCurrentUid()): LinkedPatient {
@@ -161,7 +154,7 @@ class DataManager(context: Context) {
         val json = prefs.getString("user_profile_$targetUid", null) ?: return UserProfile()
         return try {
             gson.fromJson(json, UserProfile::class.java) ?: UserProfile()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             UserProfile()
         }
     }
@@ -178,7 +171,7 @@ class DataManager(context: Context) {
         }
 
         val json = gson.toJson(finalProfile)
-        prefs.edit().putString("user_profile_$targetUid", json).apply()
+        prefs.edit { putString("user_profile_$targetUid", json) }
         if (syncToCloud) {
             FirestoreSyncManager.syncProfile(targetUid, finalProfile)
         }
@@ -191,7 +184,7 @@ class DataManager(context: Context) {
             val type = object : TypeToken<List<MedicineDto>>() {}.type
             val dtos: List<MedicineDto> = gson.fromJson(json, type) ?: emptyList()
             dtos.map { it.toDomain() }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             emptyList()
         }
     }
@@ -200,7 +193,7 @@ class DataManager(context: Context) {
         val targetUid = uid.ifBlank { getCurrentUid() }
         val dtos = medicines.map { it.toDto() }
         val json = gson.toJson(dtos)
-        prefs.edit().putString("medicines_list_$targetUid", json).apply()
+        prefs.edit { putString("medicines_list_$targetUid", json) }
         if (syncToCloud) {
             FirestoreSyncManager.syncMedicines(targetUid, medicines)
         }
@@ -218,22 +211,24 @@ class DataManager(context: Context) {
 
     fun saveNextId(id: Int, uid: String = getCurrentUid()) {
         val targetUid = uid.ifBlank { getCurrentUid() }
-        prefs.edit().putInt("next_id_$targetUid", id).apply()
-        prefs.edit().putInt("next_id", id).apply()
+        prefs.edit {
+            putInt("next_id_$targetUid", id)
+            putInt("next_id", id)
+        }
     }
 
     fun isVoiceRemindersEnabled(): Boolean = prefs.getBoolean("voice_reminders_enabled", true)
-    fun setVoiceRemindersEnabled(enabled: Boolean) = prefs.edit().putBoolean("voice_reminders_enabled", enabled).apply()
+    fun setVoiceRemindersEnabled(enabled: Boolean) = prefs.edit { putBoolean("voice_reminders_enabled", enabled) }
 
     fun isSoundEnabled(): Boolean = prefs.getBoolean("sound_enabled", true)
-    fun setSoundEnabled(enabled: Boolean) = prefs.edit().putBoolean("sound_enabled", enabled).apply()
+    fun setSoundEnabled(enabled: Boolean) = prefs.edit { putBoolean("sound_enabled", enabled) }
 
     fun getLanguageCode(): String = prefs.getString("language_code", "system") ?: "system"
-    fun setLanguageCode(code: String) = prefs.edit().putString("language_code", code).apply()
+    fun setLanguageCode(code: String) = prefs.edit { putString("language_code", code) }
 
     fun getThemeMode(): String = prefs.getString("theme_mode", "system") ?: "system"
-    fun setThemeMode(mode: String) = prefs.edit().putString("theme_mode", mode).apply()
+    fun setThemeMode(mode: String) = prefs.edit { putString("theme_mode", mode) }
 
     fun isProfileSetup(uid: String): Boolean = prefs.getBoolean("profile_setup_$uid", false)
-    fun markProfileSetup(uid: String) = prefs.edit().putBoolean("profile_setup_$uid", true).apply()
+    fun markProfileSetup(uid: String) = prefs.edit { putBoolean("profile_setup_$uid", true) }
 }

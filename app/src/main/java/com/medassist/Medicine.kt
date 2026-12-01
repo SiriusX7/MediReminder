@@ -1,3 +1,5 @@
+@file:Suppress("unused")
+
 package com.medassist
 
 import androidx.compose.ui.graphics.Color
@@ -75,15 +77,15 @@ data class Medicine(
 
     fun isDoseTaken(cal: Calendar, slotIndex: Int, time24: String = ""): Boolean {
         val dateIso = getIsoDateForCalendar(cal)
-        return takenDates.contains("${dateIso}_slot_${slotIndex}") ||
-                (time24.isNotBlank() && takenDates.contains("${dateIso}_${time24}")) ||
+        return takenDates.contains("${dateIso}_slot_$slotIndex") ||
+                (time24.isNotBlank() && takenDates.contains("${dateIso}_$time24")) ||
                 (dosesPerDay <= 1 && takenDates.contains(dateIso))
     }
 
     fun isDoseSkipped(cal: Calendar, slotIndex: Int, time24: String = ""): Boolean {
         val dateIso = getIsoDateForCalendar(cal)
-        return skippedDates.contains("${dateIso}_slot_${slotIndex}") ||
-                (time24.isNotBlank() && skippedDates.contains("${dateIso}__${time24}")) ||
+        return skippedDates.contains("${dateIso}_slot_$slotIndex") ||
+                (time24.isNotBlank() && skippedDates.contains("${dateIso}__$time24")) ||
                 (dosesPerDay <= 1 && skippedDates.contains(dateIso))
     }
 
@@ -166,7 +168,7 @@ fun isMedicineScheduledOnDate(m: Medicine, targetCal: Calendar): Boolean {
         try {
             val parsed = sdf.parse(m.startDate) ?: return false
             time = parsed
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             return false
         }
         set(Calendar.HOUR_OF_DAY, 0)

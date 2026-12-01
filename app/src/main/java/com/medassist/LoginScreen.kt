@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.medassist
 
 import android.app.Activity
@@ -45,7 +47,7 @@ fun LoginScreen(
     val auth = remember {
         try {
             FirebaseAuth.getInstance()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     }

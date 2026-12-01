@@ -3,15 +3,17 @@ package com.medassist
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -20,27 +22,19 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.zIndex
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,64 +53,41 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.LocalHospital
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.EditCalendar
-import androidx.compose.material3.Switch
 import androidx.compose.material.icons.outlined.Medication
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import android.widget.Toast
-import androidx.activity.compose.LocalActivityResultRegistryOwner
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.ActivityResultRegistryOwner
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
-import androidx.core.content.FileProvider
-import java.io.File
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -125,35 +96,53 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.ProvidedValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidedValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import com.medassist.ui.theme.MedAssistTheme
 import com.medassist.ui.theme.Success
 import com.medassist.ui.theme.SuccessContainer
 import kotlinx.coroutines.delay
-
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -162,22 +151,16 @@ class MainActivity : ComponentActivity() {
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted: Boolean ->
-        if (isGranted) {
-            // Permission is granted
-        } else {
-            // Explain to the user that the feature is unavailable
+        if (!isGranted) {
+            Toast.makeText(this, "Notification permission is recommended for medicine reminders.", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun askNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                // Granted
-            } else {
-                requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -247,7 +230,7 @@ class MainActivity : ComponentActivity() {
             MedAssistTheme(themeMode = appThemeMode) {
                 var showSplash by remember { mutableStateOf(true) }
                 LaunchedEffect(Unit) {
-                    delay(1_400)
+                    delay(1400)
                     showSplash = false
                 }
                 if (showSplash) {
@@ -383,7 +366,6 @@ private fun Context.findActivityOwner(): ActivityResultRegistryOwner? {
     return ctx as? ActivityResultRegistryOwner
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MedAssistApp(
     dataManager: DataManager,
@@ -413,7 +395,7 @@ fun MedAssistApp(
         var caregiverPatients by remember(currentUid) {
             mutableStateOf(dataManager.getCaregiverLinkedPatients(currentUid))
         }
-        var selectedPatientIndex by remember(currentUid) { mutableStateOf(0) }
+        var selectedPatientIndex by remember(currentUid) { mutableIntStateOf(0) }
         var showPatientSelectionDialog by remember { mutableStateOf(false) }
 
         val activeTargetUid = if (isCaregiver && caregiverPatients.isNotEmpty()) {
@@ -431,7 +413,7 @@ fun MedAssistApp(
             tab = "Today"
         }
 
-        var nextId by remember(activeTargetUid) { mutableStateOf(dataManager.loadNextId(activeTargetUid)) }
+        var nextId by remember(activeTargetUid) { mutableIntStateOf(dataManager.loadNextId(activeTargetUid)) }
         val savedMedicines = remember(activeTargetUid) { dataManager.loadMedicines(activeTargetUid) }
         val medicines = remember(activeTargetUid) { mutableStateListOf(*savedMedicines.toTypedArray()) }
 
@@ -444,15 +426,14 @@ fun MedAssistApp(
         val activePatientSubheadText = remember(isCaregiver, caregiverPatients, selectedPatientIndex, activePatientProfile) {
             if (isCaregiver && caregiverPatients.isNotEmpty()) {
                 val linkedP = caregiverPatients[selectedPatientIndex.coerceIn(0, caregiverPatients.lastIndex)]
-                val profileP = activePatientProfile
 
-                val ageVal = if (linkedP.age > 0) linkedP.age else profileP.age
+                val ageVal = if (linkedP.age > 0) linkedP.age else activePatientProfile.age
                 val ageStr = if (ageVal > 0) "$ageVal yrs" else ""
 
-                val rawGender = linkedP.gender.ifBlank { profileP.gender }.trim()
+                val rawGender = linkedP.gender.ifBlank { activePatientProfile.gender }.trim()
                 val genderStr = if (rawGender.isNotBlank() && !rawGender.equals("Select...", ignoreCase = true)) rawGender else ""
 
-                val rawCond = linkedP.medicalNotes.ifBlank { profileP.medicalConditions }.trim()
+                val rawCond = linkedP.medicalNotes.ifBlank { activePatientProfile.medicalConditions }.trim()
                 val issueStr = if (rawCond.isNotBlank() && !rawCond.equals("None", ignoreCase = true) && !rawCond.equals("Select...", ignoreCase = true) && !rawCond.startsWith("Linked via code", ignoreCase = true)) rawCond else ""
 
                 listOf(ageStr, genderStr, issueStr).filter { it.isNotBlank() }.joinToString(" · ")
@@ -467,7 +448,7 @@ fun MedAssistApp(
             } else null
         }
         var editing by remember { mutableStateOf<Medicine?>(null) }
-        var autoScanMode by remember { mutableStateOf(0) }
+        var autoScanMode by remember { mutableIntStateOf(0) }
         var showHomeFabMenu by remember { mutableStateOf(false) }
         var reminder by remember { mutableStateOf<Medicine?>(null) }
         var showCalendar by remember { mutableStateOf(false) }
@@ -636,52 +617,56 @@ fun MedAssistApp(
                     .fillMaxSize()
                     .padding(bottom = inner.calculateBottomPadding())
             ) {
-                if (tab == "Med Info" || tab == "AI Chat") {
-                    MedicineChatScreen(
-                        activeMedicines = medicines,
-                        topBar = {
-                            TopBar(
-                                userProfile = if (isCaregiver && caregiverPatients.isNotEmpty()) activePatientProfile else userProfile,
-                                isCaregiver = isCaregiver,
-                                activePatientName = activePatientNameOnly,
-                                activePatientSubhead = activePatientSubheadText,
-                                activePatientAdherence = activePatientAdherenceScore,
-                                themeMode = currentThemeMode,
-                                onThemeToggle = { cycleTheme() },
-                                onPatientSelectorClick = {
-                                    if (isCaregiver) {
-                                        showPatientSelectionDialog = true
-                                    } else {
-                                        val number = userProfile.emergencyContact.trim().ifEmpty { "112" }
-                                        val intent = Intent(Intent.ACTION_DIAL).apply { data = "tel:$number".toUri() }
-                                        try { context.startActivity(intent) } catch (_: Exception) {}
-                                    }
-                                },
-                                onAvatarClick = { tab = "Profile" },
+                when (tab) {
+                    "Med Info", "AI Chat" -> {
+                        MedicineChatScreen(
+                            activeMedicines = medicines,
+                            topBar = {
+                                TopBar(
+                                    userProfile = if (isCaregiver && caregiverPatients.isNotEmpty()) activePatientProfile else userProfile,
+                                    isCaregiver = isCaregiver,
+                                    activePatientName = activePatientNameOnly,
+                                    activePatientSubhead = activePatientSubheadText,
+                                    activePatientAdherence = activePatientAdherenceScore,
+                                    themeMode = currentThemeMode,
+                                    onThemeToggle = { cycleTheme() },
+                                    onPatientSelectorClick = {
+                                        if (isCaregiver) {
+                                            showPatientSelectionDialog = true
+                                        } else {
+                                            val number = userProfile.emergencyContact.trim().ifEmpty { "112" }
+                                            val intent = Intent(Intent.ACTION_DIAL).apply { data = "tel:$number".toUri() }
+                                            try { context.startActivity(intent) } catch (_: Exception) {}
+                                        }
+                                    },
+                                    onAvatarClick = { tab = "Profile" },
+                                )
+                            }
+                        )
+                    }
+                    "History" -> {
+                        Box(modifier = Modifier.statusBarsPadding()) {
+                            HistoryScreen(
+                                medicines = medicines,
+                                patientProfile = if (isCaregiver && caregiverPatients.isNotEmpty()) activePatientProfile else userProfile,
+                                isCaregiver = isCaregiver
                             )
                         }
-                    )
-                } else if (tab == "History") {
-                    Box(modifier = Modifier.statusBarsPadding()) {
-                        HistoryScreen(
-                            medicines = medicines,
-                            patientProfile = if (isCaregiver && caregiverPatients.isNotEmpty()) activePatientProfile else userProfile,
-                            isCaregiver = isCaregiver
-                        )
                     }
-                } else if (tab == "Settings") {
-                    Box(modifier = Modifier.statusBarsPadding()) {
-                        SettingsScreen(
-                            dataManager = dataManager,
-                            onLanguageChange = { appLanguage = it },
-                            onThemeModeChange = onThemeModeChange,
-                            onSignOut = onSignOut
-                        )
+                    "Settings" -> {
+                        Box(modifier = Modifier.statusBarsPadding()) {
+                            SettingsScreen(
+                                dataManager = dataManager,
+                                onLanguageChange = { appLanguage = it },
+                                onThemeModeChange = onThemeModeChange,
+                                onSignOut = onSignOut
+                            )
+                        }
                     }
-                } else if (tab == "Medicines" || tab == "Medicine") {
-                    Column(
-                        Modifier.fillMaxSize()
-                    ) {
+                    "Medicines", "Medicine" -> {
+                        Column(
+                            Modifier.fillMaxSize()
+                        ) {
                         // Fading Header Gradient extending from Notification Bar through Title and Subheader
                         Box(
                             modifier = Modifier
@@ -759,7 +744,8 @@ fun MedAssistApp(
                             )
                         }
                     }
-                } else if (tab == "Profile") {
+                }
+                "Profile" -> {
                     Box(modifier = Modifier.statusBarsPadding()) {
                         ProfileScreen(
                             profile = userProfile,
@@ -767,7 +753,8 @@ fun MedAssistApp(
                             onBack = { tab = "Home" },
                         )
                     }
-                } else {
+                }
+                    else -> {
                     Column(
                         Modifier
                             .fillMaxSize()
@@ -914,8 +901,10 @@ fun MedAssistApp(
                     }
                 }
             }
+        }
+    }
 
-            if (showCalendar) {
+        if (showCalendar) {
                 CalendarDialog(
                     selectedCalendar = selectedCalendar,
                     onSelectDate = {
@@ -1126,19 +1115,18 @@ fun MedAssistApp(
                     }
                 )
             }
-        }
-    }
 
-    reminder?.let { med ->
-        ReminderScreen(
-            medicine = med,
-            onSnooze = { reminder = null },
-            onTake = {
-                toggle(med.id, Calendar.getInstance())
-                reminder = null
-            },
-        )
-    }
+            reminder?.let { med ->
+                ReminderScreen(
+                    medicine = med,
+                    onSnooze = { reminder = null },
+                    onTake = {
+                        toggle(med.id, Calendar.getInstance())
+                        reminder = null
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -1785,7 +1773,7 @@ private fun DateSection(
                     onClick = {
                         onSelectDate(Calendar.getInstance())
                     },
-                    colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                    colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = cs.secondaryContainer,
                         contentColor = cs.onSecondaryContainer,
                     )
@@ -2251,7 +2239,7 @@ private fun TakeButton(taken: Boolean, skipped: Boolean, enabled: Boolean, isPas
         FilledTonalButton(
             onClick = onClick,
             enabled = enabled,
-            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+            colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = SuccessContainer,
                 contentColor = Success,
             ),
@@ -2263,7 +2251,7 @@ private fun TakeButton(taken: Boolean, skipped: Boolean, enabled: Boolean, isPas
         FilledTonalButton(
             onClick = {},
             enabled = false,
-            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+            colors = ButtonDefaults.filledTonalButtonColors(
                 disabledContainerColor = cs.errorContainer,
                 disabledContentColor = cs.onErrorContainer,
             ),
@@ -2275,7 +2263,7 @@ private fun TakeButton(taken: Boolean, skipped: Boolean, enabled: Boolean, isPas
         FilledTonalButton(
             onClick = {},
             enabled = false,
-            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+            colors = ButtonDefaults.filledTonalButtonColors(
                 disabledContainerColor = cs.errorContainer,
                 disabledContentColor = cs.onErrorContainer,
             ),
@@ -2479,6 +2467,6 @@ private fun CalendarDialog(
                     }
                 }
             }
-        },
+        }
     )
 }

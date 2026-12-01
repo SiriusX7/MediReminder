@@ -7,9 +7,10 @@ import java.io.File
 data class AccountData(
     val uid: String,
     val profile: UserProfile = UserProfile(),
-    val medicines: List<String> = emptyList() // Or serialized medicine items
+    val medicines: List<String> = emptyList(),
 )
 
+@Suppress("unused")
 object AccountRepository {
     private val gson = Gson()
 
@@ -27,7 +28,7 @@ object AccountRepository {
         return try {
             val json = file.readText()
             gson.fromJson(json, AccountData::class.java) ?: AccountData(uid = uid)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             AccountData(uid = uid)
         }
     }
@@ -37,8 +38,8 @@ object AccountRepository {
         try {
             val json = gson.toJson(data)
             file.writeText(json)
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (_: Exception) {
+            // Error writing account file
         }
     }
 }

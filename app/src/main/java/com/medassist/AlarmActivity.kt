@@ -3,7 +3,6 @@ package com.medassist
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.media.AudioAttributes
-import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
@@ -16,14 +15,35 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Snooze
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -131,8 +151,8 @@ class AlarmActivity : ComponentActivity() {
                 vibrator?.vibrate(pattern, 0)
             }
 
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (_: Exception) {
+            // Alarm playback error
         }
     }
 
@@ -197,13 +217,13 @@ class AlarmActivity : ComponentActivity() {
     }
 }
 
-    @Composable
-    fun AlarmScreen(
-        medicine: Medicine,
-        onTaken: () -> Unit,
-        onSnooze: (Int) -> Unit,
-        onSkip: () -> Unit
-    ) {
+@Composable
+fun AlarmScreen(
+    medicine: Medicine,
+    onTaken: () -> Unit,
+    onSnooze: (Int) -> Unit,
+    onSkip: () -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
     var showSnoozeOptions by remember { mutableStateOf(false) }
 

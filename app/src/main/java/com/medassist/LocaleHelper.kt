@@ -12,10 +12,10 @@ object LocaleHelper {
 
     fun getLocale(langCode: String): Locale {
         return when (langCode.lowercase()) {
-            "hi" -> Locale("hi", "IN")
-            "te" -> Locale("te", "IN")
-            "pa" -> Locale("pa", "IN")
-            "en" -> Locale("en", "US")
+            "hi" -> Locale.forLanguageTag("hi-IN")
+            "te" -> Locale.forLanguageTag("te-IN")
+            "pa" -> Locale.forLanguageTag("pa-IN")
+            "en" -> Locale.forLanguageTag("en-US")
             else -> Locale.getDefault()
         }
     }
